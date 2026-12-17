@@ -8,7 +8,7 @@ The Windows GUI now handles Windows' registered `TaskbarCreated` notification. W
 
 Application changes are limited to `server-mfc/audio-share-server/CMainDialog.cpp` and `CMainDialog.h`. The remaining additions are the dedicated Windows build workflow, this note, and the regression test. Networking, audio capture, configuration and startup behavior are unchanged.
 
-The dedicated workflow uses the dependency-manager commit pinned by the upstream release workflow. This is a custom community build, not a publisher-signed release. Keep normal Windows security protections enabled. No private account data or application configuration is part of this repository or build.
+The dedicated workflow uses the dependency-manager commit pinned by the upstream release workflow. It uses the Windows runner's pkg-config tool instead of an expired MSYS2 package URL in that old build recipe; this does not change the pinned application libraries. This is a custom community build, not a publisher-signed release. Keep normal Windows security protections enabled. No private account data or application configuration is part of this repository or build.
 
 ## Real Windows regression test
 

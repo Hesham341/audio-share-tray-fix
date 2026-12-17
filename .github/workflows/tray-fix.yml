@@ -16,6 +16,7 @@ jobs:
       VCPKG_ROOT: ${{ github.workspace }}/vcpkg
       VCPKG_DEFAULT_TRIPLET: x64-windows-static-md
       VCPKG_DISABLE_METRICS: '1'
+      VCPKG_KEEP_ENV_VARS: PKG_CONFIG
       VCPKG_BINARY_SOURCES: clear;files,${{ github.workspace }}/vcpkg-cache,readwrite
     steps:
       - uses: actions/checkout@v4
@@ -49,6 +50,20 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           & "$env:VCPKG_ROOT/vcpkg.exe" integrate install
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Use runner pkg-config instead of expired MSYS2 download
+        shell: pwsh
+        run: |
+          $candidates = @('C:\msys64\mingw64\bin\pkg-config.exe', 'C:\msys64\mingw64\bin\pkgconf.exe', 'C:\msys64\ucrt64\bin\pkg-config.exe', 'C:\msys64\usr\bin\pkg-config.exe', 'C:\Strawberry\c\bin\pkg-config.exe')
+          $pkg = $candidates | Where-Object { Test-Path $_ } | Select-Object -First 1
+          if (-not $pkg) {
+            & 'C:\msys64\usr\bin\pacman.exe' -Sy --noconfirm --needed mingw-w64-x86_64-pkgconf
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            $pkg = 'C:\msys64\mingw64\bin\pkg-config.exe'
+          }
+          if (-not (Test-Path $pkg)) { throw 'No usable pkg-config tool found.' }
+          & $pkg --version
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Add-Content -Path $env:GITHUB_ENV -Value "PKG_CONFIG=$pkg"
       - name: Build original pinned dependencies
         shell: pwsh
         run: |
