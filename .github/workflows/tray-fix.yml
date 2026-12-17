@@ -1,0 +1,80 @@
+name: Build Audio Share tray fix
+
+on:
+  push:
+    branches: [fix/explorer-tray-recovery]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 60
+    env:
+      VCPKG_ROOT: ${{ github.workspace }}/vcpkg
+      VCPKG_DEFAULT_TRIPLET: x64-windows-static-md
+      VCPKG_DISABLE_METRICS: '1'
+      VCPKG_BINARY_SOURCES: clear;files,${{ github.workspace }}/vcpkg-cache,readwrite
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: microsoft/vcpkg
+          ref: 10b7a178346f3f0abef60cecd5130e295afd8da4
+          path: vcpkg
+          persist-credentials: false
+      - uses: microsoft/setup-msbuild@v2
+        with:
+          vs-version: '[17.0,18.0)'
+      - uses: actions/cache@v4
+        with:
+          path: ${{ github.workspace }}/vcpkg-cache
+          key: tray-fix-windows-2022-vcpkg-10b7a178-x64-static-md-v1
+      - name: Verify MFC tools
+        shell: pwsh
+        run: |
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $vs = & $vswhere -latest -products * -version '[17.0,18.0)' -property installationPath
+          if (-not (Get-ChildItem "$vs\VC\Tools\MSVC\*\atlmfc\include\afxwin.h" -ErrorAction SilentlyContinue)) {
+            throw 'Windows runner lacks the required MFC development component.'
+          }
+      - name: Bootstrap pinned dependency manager
+        shell: pwsh
+        run: |
+          & "$env:VCPKG_ROOT/bootstrap-vcpkg.bat" -disableMetrics
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          & "$env:VCPKG_ROOT/vcpkg.exe" integrate install
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Build original pinned dependencies
+        shell: pwsh
+        run: |
+          & "$env:VCPKG_ROOT/vcpkg.exe" install asio protobuf 'spdlog[wchar]' wil nlohmann-json
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Build patched Windows application
+        shell: pwsh
+        run: |
+          $solution = (Resolve-Path server-mfc).Path + '\'
+          msbuild server-mfc/audio-share-server/audio-share-server.vcxproj /m /p:Configuration=Release /p:Platform=x64 "/p:SolutionDir=$solution" /verbosity:minimal
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Package executable and provenance
+        shell: pwsh
+        run: |
+          $exe = 'server-mfc/x64/Release/AudioShareServer.exe'
+          if (-not (Test-Path $exe)) { throw 'Expected executable not built.' }
+          New-Item -ItemType Directory -Path package | Out-Null
+          Copy-Item $exe package/AudioShareServer.exe
+          Copy-Item TRAY_FIX.md package/TRAY_FIX.md
+          Copy-Item LICENSE package/LICENSE
+          $hash = (Get-FileHash package/AudioShareServer.exe -Algorithm SHA256).Hash
+          "$hash  AudioShareServer.exe" | Set-Content package/SHA256SUMS.txt -Encoding ascii
+          @{ commit=$env:GITHUB_SHA; base='v0.3.4'; baseCommit='342751fe675367483170b002ec6054e243966dc0'; dependencyCommit='10b7a178346f3f0abef60cecd5130e295afd8da4'; executableSha256=$hash; built=(Get-Date).ToUniversalTime().ToString('o') } | ConvertTo-Json | Set-Content package/build-info.json -Encoding utf8
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AudioShareServer-tray-fix-x64
+          path: package/*
+          if-no-files-found: error
+          retention-days: 7

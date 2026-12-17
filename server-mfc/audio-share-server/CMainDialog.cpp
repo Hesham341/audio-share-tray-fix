@@ -36,6 +36,9 @@
 #endif
 
 
+// Explorer discards notification icons when it restarts.
+static UINT s_taskbarCreatedMessage = ::RegisterWindowMessageW(L"TaskbarCreated");
+
 // CMainDialog dialog
 
 
@@ -134,6 +137,7 @@ BEGIN_MESSAGE_MAP(CMainDialog, CDialogEx)
     ON_WM_PAINT()
     ON_WM_QUERYDRAGICON()
     ON_MESSAGE(WM_APP_NOTIFYICON, &CMainDialog::OnNotifyIcon)
+    ON_REGISTERED_MESSAGE(s_taskbarCreatedMessage, &CMainDialog::OnTaskbarCreated)
     ON_WM_DESTROY()
     ON_WM_CTLCOLOR()
     ON_NOTIFY(TCN_SELCHANGE, IDC_TAB, &CMainDialog::OnTcnSelchangeTab)
@@ -265,6 +269,13 @@ LRESULT CMainDialog::OnNotifyIcon(WPARAM wParam, LPARAM lParam)
         ShellExecuteW(nullptr, nullptr, m_strUpdateLink, nullptr, nullptr, 0);
     }
 
+    return 0;
+}
+
+LRESULT CMainDialog::OnTaskbarCreated(WPARAM, LPARAM)
+{
+    // Recreate only the icon; leave the running audio server untouched.
+    ShowNotificationIcon(TRUE);
     return 0;
 }
 
